@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: EVAL_ENABLED
+        value: "true"
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: DATA_DIR
+        value: /var/data
+      - key: OPS_TOKEN
+        sync: false
+      - key: TMS_API_KEY
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1

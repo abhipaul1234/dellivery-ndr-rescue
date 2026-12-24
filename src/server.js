@@ -5,17 +5,19 @@ import {fileURLToPath} from 'node:url';
 import {Store} from './store.js';
 import {TmsClient,TmsError} from './tms.js';
 import {RescueService} from './service.js';
+import {VoiceCaller} from './voice.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const store=new Store();const tms=new TmsClient();const service=new RescueService(store,tms);
 const port=Number(process.env.PORT||3000);const evalEnabled=process.env.EVAL_ENABLED==='true';
 const opsToken=process.env.OPS_TOKEN||'local-development-key';
 if(process.env.NODE_ENV==='production'&&opsToken==='local-development-key')throw new Error('Set OPS_TOKEN in production');
 function send(res,status,data,type='application/json'){res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(type==='application/json'?JSON.stringify(data):data);}
-async function body(req){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>100000)throw new Error('Request too large');}return raw?JSON.parse(raw):{};}
+async function body(req){if(req.body&&typeof req.body==='object')return req.body;let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>100000)throw new Error('Request too large');}return raw?JSON.parse(raw):{};}
 function auth(req){return req.headers.authorization===`Bearer ${opsToken}`;}
 function route(req){return new URL(req.url,`http://${req.headers.host||'localhost'}`).pathname;}
-const server=http.createServer(async(req,res)=>{
+export function createHandler(store,tms,voice=new VoiceCaller()){
+ const service=new RescueService(store,tms,voice);
+ return async(req,res)=>{
   const p=route(req),method=req.method;
   try{
     if(method==='GET'&&p==='/health')return send(res,200,{ok:true});
@@ -42,10 +44,21 @@ const server=http.createServer(async(req,res)=>{
     m=p.match(/^\/api\/ops\/conversations\/([^/]+)\/messages$/);
     if(method==='POST'&&m){const x=await body(req);return send(res,200,service.publicConversation(await service.humanMessage(m[1],x.text)));}
     if(method==='POST'&&p==='/api/ops/sync'){const x=await body(req);return send(res,200,{imported:await service.listFromTms(x.tms_api_key||process.env.TMS_API_KEY)});}
-    if(method==='POST'&&p==='/api/webhooks/ndr'){const x=await body(req);const key=process.env.TMS_API_KEY;if(!key)return send(res,503,{error:'TMS_API_KEY required'});if(!process.env.WEBHOOK_SECRET||req.headers['x-webhook-secret']!==process.env.WEBHOOK_SECRET)return send(res,401,{error:'Webhook secret required'});return send(res,200,await service.startFromNdr(x.ndr||x.data||x,key));}
+    if(method==='POST'&&p==='/api/ops/sandbox-tenant'){const x=await body(req);if(!x.name||String(x.name).length>100)return send(res,400,{error:'Tenant name required'});return send(res,200,await tms.createTenant(x.name));}
+    if(method==='GET'&&p==='/api/jobs/tick'){
+      if(!process.env.CRON_SECRET||req.headers.authorization!==`Bearer ${process.env.CRON_SECRET}`)return send(res,401,{error:'Schedule token required'});
+      await service.reminders();const imported=process.env.TMS_API_KEY?await service.listFromTms(process.env.TMS_API_KEY):0;
+      return send(res,200,{ok:true,imported});
+    }
+    if(method==='POST'&&p==='/api/webhooks/ndr'){const x=await body(req);const key=process.env.TMS_API_KEY;if(!key)return send(res,503,{error:'TMS_API_KEY required'});const url=new URL(req.url,`http://${req.headers.host||'localhost'}`);if(!process.env.WEBHOOK_SECRET||(req.headers['x-webhook-secret']!==process.env.WEBHOOK_SECRET&&url.searchParams.get('token')!==process.env.WEBHOOK_SECRET))return send(res,401,{error:'Webhook secret required'});return send(res,200,await service.startFromNdr(x.ndr||x.data||x,key));}
     return send(res,404,{error:'Not found'});
   }catch(e){const status=e instanceof TmsError?(e.status>=400&&e.status<500?e.status:502):/not found/i.test(e.message)?404:/required|invalid|must be|too large/i.test(e.message)?400:500;console.error('request_error',status,e.name,String(e.message).replace(/\b\d{10}\b/g,'[phone]').replace(/\b\d{6}\b/g,'[pincode]'));return send(res,status,{error:status===500?'Internal error':e.message});}
-});
-server.listen(port,()=>console.log(`Listening on ${port}`));
-setInterval(()=>service.reminders().catch(e=>console.error('reminder_error',e.name)),60000).unref();
-if(process.env.POLL_ENABLED==='true')setInterval(()=>service.listFromTms(process.env.TMS_API_KEY).catch(e=>console.error('poll_error',e.name)),Number(process.env.POLL_INTERVAL_MS||300000)).unref();
+ };
+}
+if(process.env.VERCEL!=='1'){
+ const store=new Store();const tms=new TmsClient();const service=new RescueService(store,tms,new VoiceCaller());
+ const server=http.createServer(createHandler(store,tms,service.voice));
+ server.listen(port,()=>console.log(`Listening on ${port}`));
+ setInterval(()=>service.reminders().catch(e=>console.error('reminder_error',e.name)),60000).unref();
+ if(process.env.POLL_ENABLED==='true')setInterval(()=>service.listFromTms(process.env.TMS_API_KEY).catch(e=>console.error('poll_error',e.name)),Number(process.env.POLL_INTERVAL_MS||300000)).unref();
+}

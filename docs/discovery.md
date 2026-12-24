@@ -8,7 +8,7 @@ The 40-person Gurugram NDR desk calls customers from a spreadsheet after a faile
 
 Ingest `ndr.created` webhooks and reconcile by paginated polling. Open a reason-specific chat, collect a confirmed re-attempt slot, full address and landmark, prepaid switch, or return. Validate six-digit pincodes through TMS serviceability. Write the action with a stable idempotency key. Show messages, TMS operations and failures on a per-shipment timeline. Give ops a filtered queue and manual takeover. Send one reminder, then hand no-reply cases to ops. Respect STOP immediately and record the TMS opt-out. The rules engine handles the common phrases represented in the pilot pack and hands ambiguous cases to ops.
 
-Out of scope for this five-day pilot: actual WhatsApp provisioning, outbound voice, payments or collecting card details, promises about refunds or discounts, production identity integration, and automatic action on unconfirmed or ambiguous customer text. The web chat is the channel used here; external message delivery needs channel credentials and consent. A real rollout requires a durable database and queue before multiple app replicas are used.
+Out of scope for this five-day pilot: actual WhatsApp provisioning, payments or collecting card details, promises about refunds or discounts, production identity integration, and automatic action on unconfirmed or ambiguous customer text. The web chat is the channel used here; external message delivery needs channel credentials and consent. An optional outbound voice reminder can be configured for non-replies, but real calls need a provider and verified numbers. A real rollout requires a queue and per-shipment database locks before broad scale.
 
 ## Measures and week-one checks
 

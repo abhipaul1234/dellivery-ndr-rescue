@@ -1,5 +1,8 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
+import {setDefaultResultOrder} from 'node:dns';
+
+setDefaultResultOrder('ipv4first');
 
 export class TmsError extends Error { constructor(message,status=0){super(message);this.status=status;} }
 export const stableKey=(...parts)=>createHash('sha256').update(parts.join('|')).digest('hex');
@@ -47,4 +50,9 @@ export class TmsClient {
     }
   }
   write(awb,action,body,key,apiKey){return this.request('POST',`/v1/shipments/${encodeURIComponent(awb)}/${action}`,{body,key,apiKey});}
+  async createTenant(name){
+    const response=await this.fetch(this.baseUrl+'/v1/sandbox/tenants',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name}),signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw new TmsError(`TMS tenant creation ${response.status}`,response.status);
+    return response.json();
+  }
 }

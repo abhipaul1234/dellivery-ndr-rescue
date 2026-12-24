@@ -4,9 +4,9 @@ Reason-specific, multilingual NDR chat with TMS write-back, timeline and operati
 
 ## Setup
 
-Requires Node.js 20+; there are no package dependencies. Copy `.env.example` to `.env` and set `TMS_API_KEY`, a long random `OPS_TOKEN`, and `WEBHOOK_SECRET` if accepting webhooks. Export the variables in your shell or load `.env` with your process manager (Node itself does not load it automatically). Run `npm start` and open `http://localhost:3000`. The operations token is the pilot test login. Customer chat links are `/chat?id=<conversation_id>`; the console shows the link for each shipment.
+Requires Node.js 20+. Run `npm install`, copy `.env.example` to `.env`, and set `TMS_API_KEY`, a long random `OPS_TOKEN`, and `WEBHOOK_SECRET` if accepting webhooks. Export the variables in your shell or load `.env` with your process manager (Node itself does not load it automatically). Run `npm start` and open `http://localhost:3000`. The operations token is the pilot test login. Customer chat links are `/chat?id=<conversation_id>`; the console shows the link for each shipment.
 
-For a sandbox tenant, call `POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants` with `{"name":"pilot"}` and use the returned key as `TMS_API_KEY`. In the console, choose **Sync open NDRs** to import the paginated feed. If polling is enabled, the app reconciles the feed every `POLL_INTERVAL_MS`; a webhook can call `POST /api/webhooks/ndr` with `X-Webhook-Secret` and the NDR JSON body. The TMS API is limited to 30 requests/minute per key, so full sync may take around two minutes. Do not run multiple instances against the same key with this local limiter.
+For a sandbox tenant, call `POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants` with `{"name":"pilot"}` or use the ops-protected `/api/ops/sandbox-tenant` route. Use the returned key as `TMS_API_KEY`. In the console, choose **Sync open NDRs** to import the paginated feed. Locally, polling is enabled with `POLL_ENABLED=true`; on Vercel, a 15-minute Schedule calls `/api/jobs/tick`. Register a webhook URL such as `https://YOUR-APP.vercel.app/api/webhooks/ndr?token=YOUR_WEBHOOK_SECRET`. The TMS API is limited to 30 requests/minute per key, so full sync may take around two minutes. The Vercel adapter persists the rate budget across function invocations.
 
 ## Evaluation hooks
 
@@ -25,11 +25,11 @@ Run `npm test`. Extract the provided pilot ZIP into `pilot/`, then run `npm run 
 
 ## Feature status
 
-Implemented: M1–M6 pilot flows, pincode validation, Hindi and Tamil script replies, sample evaluation harness, ops filtering/takeover, one reminder and STOP. Human ops replies are visible in the web chat. Actual WhatsApp or outbound voice transport, brand configuration, and a public deployment require service accounts/credentials. The single-process JSON store is a pilot constraint. No refunds, discounts or free delivery are promised.
+Implemented: M1–M6 pilot flows, pincode validation, Hindi and Tamil script replies, sample evaluation harness, ops filtering/takeover, one reminder and STOP. Human ops replies are visible in the web chat. The voice fallback places one Twilio call after no reply when `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` and a public HTTPS `VOICE_AUDIO_URL` are set. No call is made without all four. The trial only supports verified destination numbers. Actual WhatsApp transport and brand configuration remain out of scope. No refunds, discounts or free delivery are promised.
 
 ## Deployment
 
-Deploy this Node app as one persistent instance with a writable `DATA_DIR`, `PORT`, `TMS_BASE_URL`, `TMS_API_KEY`, `OPS_TOKEN`, `WEBHOOK_SECRET`, `EVAL_ENABLED=true`, and `PUBLIC_BASE_URL`. Use HTTPS and restrict console access. Run `npm start`; `/health` is the health check. For Render/Railway/Fly, attach persistent storage before accepting customers. The public GitHub repository and live URL must be created in an account with authenticated publishing access. Do not commit `.env`, local data or the pilot ZIP. A single instance is required until the store and rate limiter move to shared infrastructure.
+Deploy to Vercel Hobby with Neon Free Postgres from the Vercel Marketplace. The `vercel.json` file provides the API rewrites and 15-minute schedule. Set `POSTGRES_URL` (or `DATABASE_URL`) from Neon, `OPS_TOKEN`, `TMS_BASE_URL`, `TMS_API_KEY`, `WEBHOOK_SECRET`, `CRON_SECRET`, and `EVAL_ENABLED=true` in Vercel project settings. Vercel's filesystem is read-only, so the app uses Postgres there; locally it uses the JSON file. `/health` is the health check. The schedule requires `CRON_SECRET` and Vercel forwards it as a bearer token. Keep `.env`, local data and the pilot ZIP out of Git. For a production rollout, replace the single JSON state row and global lock with per-shipment tables and a queue.
 
 ## AI usage log
 

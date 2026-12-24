@@ -1,0 +1,12 @@
+{
+  "$schema":"https://openapi.vercel.sh/vercel.json",
+  "functions":{"api/index.js":{"maxDuration":300}},
+  "rewrites":[
+    {"source":"/chat","destination":"/chat.html"},
+    {"source":"/health","destination":"/api/index"},
+    {"source":"/api/:path*","destination":"/api/index"}
+  ],
+  "schedules":{
+    "ndr-reconcile":{"schedule":"*/15 * * * *","path":"/api/jobs/tick","requestMethod":"GET"}
+  }
+}

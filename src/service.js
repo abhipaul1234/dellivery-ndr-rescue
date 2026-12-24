@@ -11,7 +11,7 @@ const add=(c,type,text,extra={})=>{c.timeline.push({at:timestamp(),type,...extra
 const mask=s=>String(s).replace(/\b\d{10}\b/g,'[phone]').replace(/\b\d{6}\b/g,'[pincode]');
 
 export class RescueService {
- constructor(store,tms){this.store=store;this.tms=tms;}
+ constructor(store,tms,voice=null){this.store=store;this.tms=tms;this.voice=voice;}
  async start(awb,apiKey){
    const ndrRaw=await this.tms.ndr(awb,apiKey);const value=ndrRaw.ndr||ndrRaw.event||ndrRaw.data||ndrRaw;const ndr=Array.isArray(value)?value[0]:value;
    return this.startFromNdr(ndr,apiKey);
@@ -92,7 +92,14 @@ export class RescueService {
      if(c.status!=='open'||c.lastCustomerAt)continue;
      const age=now-new Date(c.createdAt).getTime();
      if(!c.reminders&&age>=first){await this.store.change(()=>{c.reminders=1;add(c,'agent',phrase(c.language,'reminder'));add(c,'reminder',null);});}
-     else if(c.reminders===1&&age>=first+second){await this.store.change(()=>{c.status='human';add(c,'escalated',null);});}
+     else if(c.reminders===1&&age>=first+second){
+       await this.store.change(()=>{c.status='human';add(c,'escalated',null);});
+       if(this.voice?.configured&&c.customer.phone){
+         await this.store.change(()=>{c.voice={status:'requested',key:this.voice.key(c)};add(c,'voice_requested',null);});
+         try{const result=await this.voice.call(c.customer.phone);await this.store.change(()=>{c.voice={...c.voice,...result,status:'placed'};add(c,'voice_placed',null,{callId:result.sid});});}
+         catch(e){await this.store.change(()=>{c.voice={...c.voice,status:'uncertain'};add(c,'voice_error',null);});}
+       }
+     }
    }
  }
  async takeover(id){const c=this.store.get(id);if(!c)throw new Error('Not found');await this.store.change(()=>{c.status='human';c.pending=null;add(c,'takeover',null);});return c;}

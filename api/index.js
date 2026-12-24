@@ -1,4 +1,4 @@
-import {createHandler} from '../src/app.js';
+import {createHandler} from '../lib/http-handler.js';
 import {PgStore} from '../src/pg-store.js';
 import {TmsClient} from '../src/tms.js';
 import {VoiceCaller} from '../src/voice.js';
